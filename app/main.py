@@ -1,15 +1,20 @@
-import socket  # noqa: F401
+import socket
 
+HOST = "127.0.0.1"
+PORT = 4221
 
-def main():
-    # You can use print statements as follows for debugging, they'll be visible when running tests.
-    print("Logs from your program will appear here!")
+server_socket = socket.create_server((HOST, PORT))
+print(f"Server listening on port {PORT}")
 
-    # Uncomment this to pass the first stage
-    
-    server_socket = socket.create_server(("localhost", 4221), reuse_port=True)
-    server_socket.accept() # wait for client
+while True:
+  connection, client_address = server_socket.accept()
+  print(f"Connection {connection} with address {client_address}")
 
+  request = connection.recv(1024)
+  print(f"Request: {request}")
 
-if __name__ == "__main__":
-    main()
+  response = f"HTTP/1.1 200 OK\r\n\r\n".encode() # response in bytes
+  connection.sendall(response)
+
+  connection.close()
+  print("Connection is closed")
