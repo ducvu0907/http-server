@@ -28,7 +28,6 @@ def extract_request_line(request_line: LiteralString) -> Dict:
       "http_version": "HTTP/1.1",
     }
   """
-  request_line = request_line.removesuffix(CRLF)
   http_method, request_target, http_version = request_line.split(' ')
   
   return {
@@ -38,6 +37,7 @@ def extract_request_line(request_line: LiteralString) -> Dict:
   }
 
 
+# TODO: implement extracting request headers
 def extract_headers(headers: LiteralString) -> Dict:
   """
   Returns the key-value pairs of the request headers.
@@ -57,13 +57,21 @@ def extract_headers(headers: LiteralString) -> Dict:
     "Accept": "*/*"
   }
   """
-  pass
+  header_lines = headers.strip().split(CRLF)
+  header_dict = {}
+
+  for line in header_lines:
+    if ": " in line:
+      key, value = line.split(": ", 1)
+      header_dict[key.strip()] = value.strip()
+
+  return header_dict
 
 
-# TODO
+
+# TODO: implement extracting request body
 def extract_body(body: LiteralString) -> Dict:
-  pass
-
+  return { "request_body": body }
 
 
 def parse_request(request: ByteString) -> List:
@@ -71,47 +79,75 @@ def parse_request(request: ByteString) -> List:
   Parse the raw request and return a list of processed parts
   -> [line, headers, body]
   """
-  request = request.decode()
-  parts = request.split(CRLF)
+  request_text = request.decode()
+  header_section, _, body = request_text.partition(CRLF + CRLF)
 
-  result = []
-  i = 0
+  lines = header_section.split(CRLF, 1)
+  request_line = lines[0]
+  headers = lines[1]
 
-  # TODO: get headers and body
-  while i < len(parts):
-    if i == 0:
-      line = parts[i]
-      result.append(extract_request_line(line))
-    i += 1
+  print(f"Request line: {request_line}, {headers}")
 
-  return result
+  return [
+    extract_request_line(request_line),
+    extract_headers(headers),
+    extract_body(body)
+  ]
 
+# GET /echo/{str}
+def get_echo_string(string: LiteralString) -> ByteString:
+  body = string
+  res = (
+    f"HTTP/1.1 200 OK\r\n"
+    f"Content-Type: text/plain\r\n"
+    f"Content-Length: {len(body)}\r\n"
+    f"\r\n"
+    f"{body}"
+  )
+  return res.encode()
+
+
+# GET /* 
+def get_not_found() -> ByteString:
+  res = "HTTP/1.1 404 Not Found\r\n\r\n"
+  return res.encode()
+
+
+# GET /
+def get_ok() -> ByteString:
+  res = "HTTP/1.1 200 OK\r\n\r\n"
+  return res.encode()
 
 
 def run() -> Any:
-  """Looping the server"""
+  """Main server loop"""
   while True:
     connection, address = server_socket.accept()
     print(f"Connection {connection} with address {address}")
 
-    request = connection.recv(1024)
-    print(f"Request: {request}")
+    try:
+      request = connection.recv(1024)
+      if not request:
+        continue
+      print(f"Request: {request}")
 
-    parsed_result = parse_request(request)
-    line = parsed_result[0]
-    target = line["request_target"]
+      parsed_result = parse_request(request)
+      line = parsed_result[0]
+      target: str = line["request_target"]
 
-    not_found_res = "HTTP/1.1 404 Not Found\r\n\r\n".encode()
-    ok_res = "HTTP/1.1 200 OK\r\n\r\n".encode()
-
-    if target == "/":
-      connection.sendall(ok_res)
-    else:
-      connection.sendall(not_found_res)
-
-    connection.close()
-    print("Connection is closed")
-
+      if target == "/":
+        connection.sendall(get_ok())
+      elif target.startswith("/echo/"):
+        echo_str = target[len("/echo/"):]
+        connection.sendall(get_echo_string(echo_str))
+      else:
+        connection.sendall(get_not_found())
+    except Exception as e:
+      print(f"Error: {e}")
+      connection.sendall(get_not_found())
+    finally:
+      connection.close()
+      print("Connection is closed")
 
 
 if __name__ == "__main__":
