@@ -4,6 +4,7 @@ from typing import Dict, LiteralString, ByteString, Any, List
 HOST = "127.0.0.1"
 PORT = 4221
 CRLF = "\r\n"
+USER_AGENT = "User-Agent"
 
 server_socket = socket.create_server((HOST, PORT))
 print(f"Server listening on port {PORT}")
@@ -119,6 +120,19 @@ def get_ok() -> ByteString:
   return res.encode()
 
 
+# GET /user-agent
+def get_user_agent(user_agent: LiteralString) -> ByteString:
+  body = user_agent
+  res = (
+    f"HTTP/1.1 200 OK\r\n"
+    f"Content-Type: text/plain\r\n"
+    f"Content-Length: {len(body)}\r\n"
+    f"\r\n"
+    f"{body}"
+  )
+  return res.encode()
+
+
 def run() -> Any:
   """Main server loop"""
   while True:
@@ -134,9 +148,13 @@ def run() -> Any:
       parsed_result = parse_request(request)
       line = parsed_result[0]
       target: str = line["request_target"]
+      headers = parsed_result[1]
 
       if target == "/":
         connection.sendall(get_ok())
+      elif target == "/user-agent":
+        user_agent = headers[USER_AGENT]
+        connection.sendall(get_user_agent(user_agent))
       elif target.startswith("/echo/"):
         echo_str = target[len("/echo/"):]
         connection.sendall(get_echo_string(echo_str))
