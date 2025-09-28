@@ -1,4 +1,5 @@
 import socket
+import threading
 from typing import Dict, LiteralString, ByteString, Any, List
 
 HOST = "127.0.0.1"
@@ -133,39 +134,43 @@ def get_user_agent(user_agent: LiteralString) -> ByteString:
   return res.encode()
 
 
+def handle_client(connection, address):
+  try:
+    print(f"Connection {connection} with address {address}")
+    request = connection.recv(1024)
+    if not request:
+      return
+    print(f"Request: {request}")
+
+    parsed_result = parse_request(request)
+    line = parsed_result[0]
+    target: str = line["request_target"]
+    headers = parsed_result[1]
+
+    if target == "/":
+      connection.sendall(get_ok())
+    elif target == "/user-agent":
+      user_agent = headers[USER_AGENT]
+      connection.sendall(get_user_agent(user_agent))
+    elif target.startswith("/echo/"):
+      echo_str = target[len("/echo/"):]
+      connection.sendall(get_echo_string(echo_str))
+    else:
+      connection.sendall(get_not_found())
+  except Exception as e:
+    print(f"Error: {e}")
+    connection.sendall(get_not_found())
+  finally:
+    connection.close()
+    print("Connection is closed")
+
+
 def run() -> Any:
   """Main server loop"""
   while True:
     connection, address = server_socket.accept()
-    print(f"Connection {connection} with address {address}")
+    threading.Thread(target=handle_client, args=((connection, address))).start()
 
-    try:
-      request = connection.recv(1024)
-      if not request:
-        continue
-      print(f"Request: {request}")
-
-      parsed_result = parse_request(request)
-      line = parsed_result[0]
-      target: str = line["request_target"]
-      headers = parsed_result[1]
-
-      if target == "/":
-        connection.sendall(get_ok())
-      elif target == "/user-agent":
-        user_agent = headers[USER_AGENT]
-        connection.sendall(get_user_agent(user_agent))
-      elif target.startswith("/echo/"):
-        echo_str = target[len("/echo/"):]
-        connection.sendall(get_echo_string(echo_str))
-      else:
-        connection.sendall(get_not_found())
-    except Exception as e:
-      print(f"Error: {e}")
-      connection.sendall(get_not_found())
-    finally:
-      connection.close()
-      print("Connection is closed")
 
 
 if __name__ == "__main__":
