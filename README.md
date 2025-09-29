@@ -1,37 +1,39 @@
-[![progress-banner](https://backend.codecrafters.io/progress/http-server/1ae92fac-b8cb-4526-b24d-af52b94e93cc)](https://app.codecrafters.io/users/ducvu0907?r=2qF)
+# HTTP Server in Python
 
-This is a starting point for Python solutions to the
-["Build Your Own HTTP server" Challenge](https://app.codecrafters.io/courses/http-server/overview).
+This is a simple HTTP server built in Python. It is capable of handling GET and POST requests, and has the following routes:
 
-[HTTP](https://en.wikipedia.org/wiki/Hypertext_Transfer_Protocol) is the
-protocol that powers the web. In this challenge, you'll build a HTTP/1.1 server
-that is capable of serving multiple clients.
+* `/`: Returns a 200 OK response.
+* `/echo/{text}`: Returns the text in the URL.
+* `/user-agent`: Returns the User-Agent header.
+* `/files/{file_name}`: Can be used to GET or POST files.
 
-Along the way you'll learn about TCP servers,
-[HTTP request syntax](https://www.w3.org/Protocols/rfc2616/rfc2616-sec5.html),
-and more.
+## Getting Started
 
-**Note**: If you're viewing this repo on GitHub, head over to
-[codecrafters.io](https://codecrafters.io) to try the challenge.
+To get the server up and running, you will need to have Python 3 installed. You can then run the server using the following command:
 
-# Passing the first stage
-
-The entry point for your HTTP server implementation is in `app/main.py`. Study
-and uncomment the relevant code, and push your changes to pass the first stage:
-
-```sh
-git commit -am "pass 1st stage" # any msg
-git push origin master
+```
+python3 app/main.py
 ```
 
-Time to move on to the next stage!
+The server will then be running on port 4221.
 
-# Stage 2 & beyond
+## Usage
 
-Note: This section is for stages 2 and beyond.
+You can use a tool like `curl` to test the server. Here are a few examples:
 
-1. Ensure you have `python (3.13)` installed locally
-1. Run `./your_program.sh` to run your program, which is implemented in
-   `app/main.py`.
-1. Commit your changes and run `git push origin master` to submit your solution
-   to CodeCrafters. Test output will be streamed to your terminal.
+```
+# Get the root path
+curl http://localhost:4221/
+
+# Echo some text
+curl http://localhost:4221/echo/hello
+
+# Get the User-Agent
+curl http://localhost:4221/user-agent -A "my-user-agent"
+
+# Create a file
+curl http://localhost:4221/files/my-file -X POST -d "hello world"
+
+# Get a file
+curl http://localhost:4221/files/my-file
+```
