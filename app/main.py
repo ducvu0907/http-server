@@ -4,6 +4,9 @@ import re
 from typing import Dict, Tuple, Callable, Optional, Any
 from dataclasses import dataclass
 
+import os
+base_dir = os.path.dirname(__file__)
+
 HOST = "127.0.0.1"
 PORT = 4221
 
@@ -124,10 +127,24 @@ def handle_user_agent(request: Request, **kwargs) -> Response:
   )
 
 
-@router.route("GET", "/files/{filename}")
-def handle_get_file(request: Request, filename: str, **kwargs) -> Response:
-  # TODO
-  pass
+@router.route("GET", "/files/{file_name}")
+def handle_get_file(request: Request, file_name: str, **kwargs) -> Response:
+  try:
+    file_path = os.path.join(base_dir, "../tmp", file_name)
+
+    with open(file_path, "r") as file:
+      content = file.read()
+      return Response(
+        status_code=200,
+        status_text="OK",
+        headers={"Content-Type": "application/octet-stream"},
+        body=content
+      )
+  except FileNotFoundError as e:
+    return Response(
+      status_code=404,
+      status_text="Not Found"
+    )
 
 
 def handle_client(connection: socket.socket, address: Any) -> None:
