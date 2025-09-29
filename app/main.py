@@ -178,9 +178,10 @@ def handle_client(connection: socket.socket, address: Any) -> None:
     else:
       response = Response(status_code=404, status_text="Not Found")
     
-    # compression
+    # gzip compression
     accept_encoding = request.headers.get("Accept-Encoding", "")
-    if "gzip" in accept_encoding and response.body:
+    encodings = [enc.strip() for enc in accept_encoding.split(",")]
+    if "gzip" in encodings and response.body:
       compressed_body = gzip.compress(response.body.encode())
       response.body = compressed_body
       response.headers["Content-Encoding"] = "gzip"
