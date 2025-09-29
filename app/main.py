@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import os
 base_dir = os.path.dirname(__file__)
 
+import gzip
+
 HOST = "127.0.0.1"
 PORT = 4221
 
@@ -23,7 +25,7 @@ class Response:
   status_code: int
   status_text: str
   headers: Dict[str, str] = None
-  body: str = ""
+  body: str | bytes = ""
 
   def __post_init__(self):
     if self.headers is None:
@@ -40,11 +42,9 @@ class Response:
       + "\r\n".join(header_lines)
       + ("\r\n" if header_lines else "")
       + "\r\n"
-      + self.body
-    )
+    ).encode()
 
-    return response.encode()
-
+    return response + self.body if isinstance(self.body, bytes) else response + self.body.encode()
 
 class Router:
   def __init__(self):
@@ -178,6 +178,13 @@ def handle_client(connection: socket.socket, address: Any) -> None:
     else:
       response = Response(status_code=404, status_text="Not Found")
     
+    # compression
+    accept_encoding = request.headers.get("Accept-Encoding", "")
+    if "gzip" in accept_encoding and response.body:
+      compressed_body = gzip.compress(response.body.encode())
+      response.body = compressed_body
+      response.headers["Content-Encoding"] = "gzip"
+
     connection.sendall(response.to_bytes())
 
   except Exception as e:
