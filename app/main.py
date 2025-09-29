@@ -1,176 +1,176 @@
 import socket
 import threading
-from typing import Dict, LiteralString, ByteString, Any, List
+import re
+from typing import Dict, Tuple, Callable, Optional, Any
+from dataclasses import dataclass
 
 HOST = "127.0.0.1"
 PORT = 4221
-CRLF = "\r\n"
-USER_AGENT = "User-Agent"
 
-server_socket = socket.create_server((HOST, PORT))
-print(f"Server listening on port {PORT}")
+@dataclass
+class Request:
+  method: str
+  path: str
+  version: str
+  headers: Dict[str, str]
+  body: str
+
+@dataclass
+class Response:
+  status_code: int
+  status_text: str
+  headers: Dict[str, str] = None
+  body: str = ""
+
+  def __post_init__(self):
+    if self.headers is None:
+      self.headers = {}
+
+  def to_bytes(self) -> bytes:
+    if self.body and "Content-Length" not in self.headers:
+      self.headers["Content-Length"] = str(len(self.body))
+
+    header_lines = [f"{key}: {value}" for key, value in self.headers.items()]
+
+    response = (
+      f"HTTP/1.1 {self.status_code} {self.status_text}\r\n"
+      + "\r\n".join(header_lines)
+      + ("\r\n" if header_lines else "")
+      + "\r\n"
+      + self.body
+    )
+
+    return response.encode()
 
 
-def extract_request_line(request_line: LiteralString) -> Dict:
-  """
-  This should take in request_line and return a dictionary of
-  http_method, request_target, http_version.
-
-  Example:
-  Args:
-    GET 
-    /index.html 
-    HTTP/1.1
-    \r\n
-
-  Returns:
-    {
-      "http_method": "GET",
-      "request_target": "/index.html",
-      "http_version": "HTTP/1.1",
-    }
-  """
-  http_method, request_target, http_version = request_line.split(' ')
+class Router:
+  def __init__(self):
+    self.routes = []
   
-  return {
-    "http_method": http_method,
-    "request_target": request_target,
-    "http_version": http_version
-  }
+  def add_route(self, method: str, pattern: str, handler: Callable):
+    regex_pattern = re.sub(r'\{(\w+)\}', r'(?P<\1>[^/]+)', pattern)
+    regex_pattern = f"^{regex_pattern}$"
+    self.routes.append((method, re.compile(regex_pattern), handler))
+
+  def route(self, method: str, pattern: str):
+    def wrapper(handler: Callable):
+      self.add_route(method, pattern, handler)
+      return handler
+    return wrapper
+  
+  def match(self, request: Request) -> Tuple[Optional[Callable], Dict]:
+    for method, pattern, handler in self.routes:
+      if method != request.method:
+        continue
+      match = pattern.match(request.path)
+      if match:
+        return handler, match.groupdict()
+
+    return None, {}
 
 
-# TODO: implement extracting request headers
-def extract_headers(headers: LiteralString) -> Dict:
-  """
-  Returns the key-value pairs of the request headers.
-  Each header is separate by a crlf.
-  The headers section also ends with another crlf.
+def parse_request(data: bytes) -> Request:
+  request_text = data.decode()
+  header_section, _, body = request_text.partition("\r\n\r\n")
 
-  Example:
-  Args:
-    Host: localhost:4221\r\n
-    User-Agent: curl/7.64.1\r\n
-    Accept: */*\r\n
-    \r\n
-  Returns:
-  {
-    "Host": "localhost:4221",
-    "User-Agent": "curl/7.64.1",
-    "Accept": "*/*"
-  }
-  """
-  header_lines = headers.strip().split(CRLF)
-  header_dict = {}
+  lines = header_section.split("\r\n")
+  request_line = lines[0]
+  method, path, version = request_line.split(' ')
 
-  for line in header_lines:
+  headers = {}
+  for line in lines[1:]:
     if ": " in line:
       key, value = line.split(": ", 1)
-      header_dict[key.strip()] = value.strip()
+      headers[key.strip()] = value.strip()
 
-  return header_dict
-
-
-
-# TODO: implement extracting request body
-def extract_body(body: LiteralString) -> Dict:
-  return { "request_body": body }
-
-
-def parse_request(request: ByteString) -> List:
-  """
-  Parse the raw request and return a list of processed parts
-  -> [line, headers, body]
-  """
-  request_text = request.decode()
-  header_section, _, body = request_text.partition(CRLF + CRLF)
-
-  lines = header_section.split(CRLF, 1)
-  request_line = lines[0]
-  headers = lines[1]
-
-  print(f"Request line: {request_line}, {headers}")
-
-  return [
-    extract_request_line(request_line),
-    extract_headers(headers),
-    extract_body(body)
-  ]
-
-# GET /echo/{str}
-def get_echo_string(string: LiteralString) -> ByteString:
-  body = string
-  res = (
-    f"HTTP/1.1 200 OK\r\n"
-    f"Content-Type: text/plain\r\n"
-    f"Content-Length: {len(body)}\r\n"
-    f"\r\n"
-    f"{body}"
+  return Request(
+    method=method,
+    path=path,
+    version=version,
+    headers=headers,
+    body=body
   )
-  return res.encode()
 
 
-# GET /* 
-def get_not_found() -> ByteString:
-  res = "HTTP/1.1 404 Not Found\r\n\r\n"
-  return res.encode()
+router = Router()
 
 
-# GET /
-def get_ok() -> ByteString:
-  res = "HTTP/1.1 200 OK\r\n\r\n"
-  return res.encode()
-
-
-# GET /user-agent
-def get_user_agent(user_agent: LiteralString) -> ByteString:
-  body = user_agent
-  res = (
-    f"HTTP/1.1 200 OK\r\n"
-    f"Content-Type: text/plain\r\n"
-    f"Content-Length: {len(body)}\r\n"
-    f"\r\n"
-    f"{body}"
+@router.route("GET", "/")
+def handle_root(request: Request, **kwargs) -> Response:
+  return Response(
+    status_code=200,
+    status_text="OK"
   )
-  return res.encode()
 
 
-def handle_client(connection, address):
+@router.route("GET", "/echo/{text}")
+def handle_echo(request: Request, text: str, **kwargs) -> Response:
+  return Response(
+    status_code=200,
+    status_text="OK",
+    headers={"Content-Type": "text/plain"},
+    body=text
+  )
+
+
+@router.route("GET", "/user-agent")
+def handle_user_agent(request: Request, **kwargs) -> Response:
+  user_agent = request.headers.get("User-Agent", "")
+  return Response(
+    status_code=200,
+    status_text="OK",
+    headers={"Content-Type": "text/plain"},
+    body=user_agent
+  )
+
+
+@router.route("GET", "/files/{filename}")
+def handle_get_file(request: Request, filename: str, **kwargs) -> Response:
+  # TODO
+  pass
+
+
+def handle_client(connection: socket.socket, address: Any) -> None:
   try:
-    print(f"Connection {connection} with address {address}")
-    request = connection.recv(1024)
-    if not request:
+    print(f"Connection from {address}")
+    data = connection.recv(1024)
+
+    if not data:
       return
-    print(f"Request: {request}")
+    
+    request = parse_request(data)
+    print(f"{request.method} {request.path}")
 
-    parsed_result = parse_request(request)
-    line = parsed_result[0]
-    target: str = line["request_target"]
-    headers = parsed_result[1]
+    handler, path_params = router.match(request)
 
-    if target == "/":
-      connection.sendall(get_ok())
-    elif target == "/user-agent":
-      user_agent = headers[USER_AGENT]
-      connection.sendall(get_user_agent(user_agent))
-    elif target.startswith("/echo/"):
-      echo_str = target[len("/echo/"):]
-      connection.sendall(get_echo_string(echo_str))
+    if handler:
+      response = handler(request, **path_params)
     else:
-      connection.sendall(get_not_found())
+      response = Response(status_code=404, status_text="Not Found")
+    
+    connection.sendall(response.to_bytes())
+
   except Exception as e:
     print(f"Error: {e}")
-    connection.sendall(get_not_found())
+    error_response = Response(status_code=500, status_text="Internal Server Error")
+    connection.sendall(error_response.to_bytes())
   finally:
     connection.close()
-    print("Connection is closed")
+    print("Connection closed")
 
 
-def run() -> Any:
-  """Main server loop"""
-  while True:
-    connection, address = server_socket.accept()
-    threading.Thread(target=handle_client, args=((connection, address))).start()
+def run() -> None:
+  server_socket = socket.create_server((HOST, PORT))
+  print(f"Server listening on {HOST}:{PORT}")
 
+  try:
+    while True:
+      connection, address = server_socket.accept()
+      threading.Thread(target=handle_client, args=(connection, address)).start()
+  except KeyboardInterrupt:
+    print("\nShutting down server...")
+  finally:
+    server_socket.close()
 
 
 if __name__ == "__main__":
