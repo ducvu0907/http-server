@@ -147,6 +147,19 @@ def handle_get_file(request: Request, file_name: str, **kwargs) -> Response:
     )
 
 
+@router.route("POST", "/files/{file_name}")
+def handle_create_file(request: Request, file_name: str, **kwargs) -> Response:
+  file_path = os.path.join(base_dir, "../tmp", file_name)
+
+  with open(file_path, "w") as file:
+    content = request.body
+    file.write(content)
+    return Response(
+      status_code=201,
+      status_text="Created"
+    )
+
+
 def handle_client(connection: socket.socket, address: Any) -> None:
   try:
     print(f"Connection from {address}")
