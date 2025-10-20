@@ -160,6 +160,7 @@ def handle_create_file(request: Request, file_name: str, **kwargs) -> Response:
     )
 
 
+# non-persistent
 def handle_client(connection: socket.socket, address: Any) -> None:
   try:
     print(f"Connection from {address}")
@@ -197,6 +198,50 @@ def handle_client(connection: socket.socket, address: Any) -> None:
     print("Connection closed")
 
 
+# persistent
+def handle_persistent_client(connection: socket.socket, address: Any) -> None:
+  print(f"Connection from {address}")
+  try:
+    while True:
+      data = connection.recv(1024)
+
+      if not data:
+        break
+      
+      request = parse_request(data)
+      print(f"{request.method} {request.path}")
+
+      handler, path_params = router.match(request)
+
+      if handler:
+        response = handler(request, **path_params)
+      else:
+        response = Response(status_code=404, status_text="Not Found")
+      
+      # gzip compression
+      accept_encoding = request.headers.get("Accept-Encoding", "")
+      encodings = [enc.strip() for enc in accept_encoding.split(",")]
+      if "gzip" in encodings and response.body:
+        compressed_body = gzip.compress(response.body.encode())
+        response.body = compressed_body
+        response.headers["Content-Encoding"] = "gzip"
+
+      connection.sendall(response.to_bytes())
+
+      # handle "Connection: close" header
+      connection_header = request.headers.get("Connection", "").lower()
+      if connection_header == "close":
+        print(f"Client {address} requested close")
+        break
+  except Exception as e:
+    print(f"Error: {e}")
+    error_response = Response(status_code=500, status_text="Internal Server Error")
+    connection.sendall(error_response.to_bytes())
+  finally:
+    connection.close()
+    print(f"Connection closed for {address}")
+
+
 def run() -> None:
   server_socket = socket.create_server((HOST, PORT))
   print(f"Server listening on {HOST}:{PORT}")
@@ -204,7 +249,8 @@ def run() -> None:
   try:
     while True:
       connection, address = server_socket.accept()
-      threading.Thread(target=handle_client, args=(connection, address)).start()
+      # threading.Thread(target=handle_client, args=(connection, address)).start()
+      threading.Thread(target=handle_persistent_client, args=(connection, address)).start()
   except KeyboardInterrupt:
     print("\nShutting down server...")
   finally:
